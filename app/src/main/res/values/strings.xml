@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Emlanis Floating Ticker</string>
+    <string name="default_url">https://emlanis.com</string>
+    <string name="notification_channel_name">Floating Price Ticker</string>
+    <string name="notification_title">Emlanis USDT Rate Active</string>
+    <string name="notification_text">Showing live BTC &amp; ETH per USDT floating window</string>
+</resources>
