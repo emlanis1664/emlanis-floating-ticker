@@ -12,11 +12,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.webkit.CookieManager
+import android.webkit.HttpAuthHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -35,6 +38,8 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var startAfterPermission = false
+    private var lastAuthRequestMs = 0L
+    private var consecutiveAuthCount = 0
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -125,8 +130,47 @@ class MainActivity : AppCompatActivity() {
         }
 
         mainWebView.webViewClient = object : WebViewClient() {
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                handler: HttpAuthHandler?,
+                host: String?,
+                realm: String?
+            ) {
+                if (handler == null) return
+                val now = System.currentTimeMillis()
+                if (now - lastAuthRequestMs < 4000L) {
+                    consecutiveAuthCount++
+                } else {
+                    consecutiveAuthCount = 0
+                }
+                lastAuthRequestMs = now
+
+                val saved = TickerPrefs.getAuthCredentials(this@MainActivity)
+                if (saved != null && consecutiveAuthCount == 0) {
+                    handler.proceed(saved.first, saved.second)
+                } else {
+                    showHttpAuthDialog(handler, consecutiveAuthCount > 0)
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 CookieManager.getInstance().flush()
+                mainWebView.evaluateJavascript(RateScraper.EXTRACT_JS) { raw ->
+                    val rates = RateScraper.parseResult(raw)
+                    if (rates.btcRate != null || rates.ethRate != null) {
+                        consecutiveAuthCount = 0
+                        updateRateSummary(rates)
+                        if (TickerState.isRunning && TickerState.latestRates?.loginRequired == true) {
+                            val reloadIntent = Intent(
+                                this@MainActivity,
+                                FloatingTickerService::class.java
+                            ).apply {
+                                action = FloatingTickerService.ACTION_RELOAD_URL
+                            }
+                            startService(reloadIntent)
+                        }
+                    }
+                }
             }
         }
 
@@ -239,6 +283,49 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showHttpAuthDialog(authHandler: HttpAuthHandler, retryError: Boolean) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etUser = EditText(this).apply {
+            hint = "Username"
+            TickerPrefs.getAuthCredentials(this@MainActivity)?.let { setText(it.first) }
+        }
+        val etPass = EditText(this).apply {
+            hint = "Password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        container.addView(etUser)
+        container.addView(etPass)
+
+        AlertDialog.Builder(this)
+            .setTitle("Login to Emlanis")
+            .setMessage(
+                if (retryError) "Username ko Password ba daidai ba ne. Sake gwadawa:"
+                else "Shigar da username da password na dashboard ɗin:"
+            )
+            .setView(container)
+            .setCancelable(false)
+            .setPositiveButton("Login") { _, _ ->
+                val user = etUser.text.toString().trim()
+                val pass = etPass.text.toString()
+                TickerPrefs.saveAuthCredentials(this, user, pass)
+                authHandler.proceed(user, pass)
+                if (TickerState.isRunning) {
+                    val reloadIntent = Intent(this, FloatingTickerService::class.java).apply {
+                        action = FloatingTickerService.ACTION_RELOAD_URL
+                    }
+                    startService(reloadIntent)
+                }
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                TickerPrefs.clearAuthCredentials(this)
+                authHandler.cancel()
+            }
             .show()
     }
 

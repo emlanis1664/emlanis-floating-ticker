@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.HttpAuthHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -56,6 +57,8 @@ class FloatingTickerService : Service() {
     private var lastEthNum: Double? = null
     private var lastSuccessMs: Long = 0L
     private var pageReady: Boolean = false
+    private var lastAuthRequestMs: Long = 0L
+    private var consecutiveAuthCount: Int = 0
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -250,8 +253,33 @@ class FloatingTickerService : Service() {
         }
 
         hiddenWebView.webViewClient = object : WebViewClient() {
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                handler: HttpAuthHandler?,
+                host: String?,
+                realm: String?
+            ) {
+                val now = System.currentTimeMillis()
+                if (now - lastAuthRequestMs < 4000L) {
+                    consecutiveAuthCount++
+                } else {
+                    consecutiveAuthCount = 0
+                }
+                lastAuthRequestMs = now
+
+                val creds = TickerPrefs.getAuthCredentials(this@FloatingTickerService)
+                if (creds != null && consecutiveAuthCount == 0) {
+                    handler?.proceed(creds.first, creds.second)
+                } else {
+                    handler?.cancel()
+                    setDotColor(COLOR_RED)
+                    tvSubStatus.text = "Login needed • Tap ⤢"
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 pageReady = true
+                consecutiveAuthCount = 0
                 pollRates()
             }
 

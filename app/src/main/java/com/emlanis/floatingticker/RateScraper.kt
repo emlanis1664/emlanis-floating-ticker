@@ -45,7 +45,7 @@ object RateScraper {
                 var ethVal = ethMatch ? ethMatch[1].replace(/\s+/g, '') : null;
 
                 var looksLikeLogin = !btcVal && !ethVal &&
-                    (/sign\s*in|log\s*in|password/i.test(text) || !!document.querySelector('input[type="password"]'));
+                    (/login\s*required|sign\s*in|log\s*in|password/i.test(text) || !!document.querySelector('input[type="password"]'));
 
                 return JSON.stringify({
                     btc: btcVal,

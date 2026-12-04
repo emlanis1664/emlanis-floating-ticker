@@ -7,6 +7,8 @@ object TickerPrefs {
     private const val KEY_URL = "dashboard_url"
     private const val KEY_X = "overlay_x"
     private const val KEY_Y = "overlay_y"
+    private const val KEY_AUTH_USER = "http_auth_user"
+    private const val KEY_AUTH_PASS = "http_auth_pass"
 
     fun getUrl(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -37,6 +39,29 @@ object TickerPrefs {
             .edit()
             .putInt(KEY_X, x)
             .putInt(KEY_Y, y)
+            .apply()
+    }
+
+    fun getAuthCredentials(context: Context): Pair<String, String>? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val user = prefs.getString(KEY_AUTH_USER, null)
+        val pass = prefs.getString(KEY_AUTH_PASS, null)
+        return if (!user.isNullOrEmpty() && pass != null) Pair(user, pass) else null
+    }
+
+    fun saveAuthCredentials(context: Context, username: String, password: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_AUTH_USER, username)
+            .putString(KEY_AUTH_PASS, password)
+            .apply()
+    }
+
+    fun clearAuthCredentials(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_AUTH_USER)
+            .remove(KEY_AUTH_PASS)
             .apply()
     }
 }
